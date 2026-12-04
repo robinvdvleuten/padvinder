@@ -38,7 +38,7 @@ Size is a soft goal (budget in `package.json`, `treffer` ignored so the number i
 - Negative indexes count from the end. Slices follow RFC 9535 (negative steps walk backwards, step 0 selects nothing).
 - Bracket keys are RFC-typed: a quoted name selects only from objects, an index only from arrays.
 - `..` applies the following segment to the node and every descendant, in document order. `all()` carries an ancestor set so cyclic data cannot hang it.
-- RFC filters: existence is present-not-truthy (`[?@.a]` matches `{a: null}`), `==` is deep equality, absent singular queries are `NOTHING`. `test/compliance.test.js` must account for every valid CTS case. `DIALECT` stays empty unless a new CTS update needs a documented divergence; an entry that starts passing must come out of the ledger.
+- RFC filters: existence is present-not-truthy (`[?@.a]` matches `{a: null}`), `==` is deep equality, absent singular queries are `NOTHING`. `test/compliance.test.js` must account for every valid CTS case. Every valid CTS case must pass, and the count of RFC-invalid selectors padvinder rejects is pinned exactly, so a CTS update or a parser change that moves it is a deliberate edit to that number.
 - I-Regexp follows RFC 9485 plus CTS-compatible `^`/`$` anchors. JavaScript-only escapes and assertions are invalid: a quoted-literal pattern using them is a located compile fault, while a data-supplied one returns no match. Matching iterates Unicode scalar values; lone surrogates and row-time resource-limit failures return no match.
 
 ## Conventions
