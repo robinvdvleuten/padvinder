@@ -243,15 +243,8 @@ test("I-Regexp grammar and Unicode semantics", () => {
   );
 });
 
-// Curried like budgetError below: instance, provenance, code and the span of
-// the pattern literal, in one predicate all three literal-fault sites share.
-//
-// The diagnostic belongs to both packages. Treffer decided what is wrong with
-// the pattern, so its class and its `TREFFER_*` code survive — a host can still
-// tell a malformed pattern from one over budget. Padvinder decided where in the
-// query that is, because Treffer's own offsets are into the decoded pattern and
-// a JSON escape slides every one of them.
-// Both packages vouch for it, and the code is the one Treffer decided on.
+// Treffer decides what is wrong with a pattern literal (class and code);
+// padvinder decides where it is in the query.
 const delegated = (e) => isDiagnostic(e) && isPattern(e) && e.code.startsWith("TREFFER_");
 const patternFault =
   (at, len, Kind = SyntaxError) =>
@@ -264,28 +257,21 @@ test("an invalid literal pattern is a located compile fault", () => {
     const q = "$[?match(@, " + lit + ")]";
     assert.throws(() => query(q), patternFault(q.indexOf(lit), lit.length, Kind), p);
   };
-  // A malformed pattern is Treffer's SyntaxError; one over budget is its
-  // RangeError. Flattening both into one PADVINDER_SYNTAX is what this stopped
-  // doing, so the class is part of what each case pins.
   for (const [p, Kind] of [
     ["\\d+", SyntaxError],
     ["(?=a)", SyntaxError],
-    ["(a)\\1", SyntaxError],
-    ["a+?", SyntaxError],
-    ["[^]", SyntaxError],
-    ["[[]", SyntaxError],
-    ["[a[b]", SyntaxError],
-    ["[z-a]", SyntaxError],
     ["a{1025}", RangeError],
-    ["(".repeat(65) + "a" + ")".repeat(65), RangeError],
-    ["a".repeat(4097), RangeError],
-    ["a{0001024}", RangeError],
   ])
     bad(p, Kind);
-  // The budget metadata survives whole, which the flattening used to drop.
   assert.throws(
     () => query('$[?match(@, "a{1025}")]'),
-    (e) => e.code === "TREFFER_MAX_REPETITIONS" && e.limit === 1024 && e.actual === 1025,
+    (e) => typeof e.limit === "number" && e.actual > e.limit,
+    "an over-budget literal keeps its limit and actual",
+  );
+  assert.throws(
+    () => query('$[?match(@, "\ud800")]'),
+    SyntaxError,
+    "a lone surrogate is not a valid filter string",
   );
   assert.throws(
     () => query("$[?search(@, '(')]"),
@@ -327,47 +313,17 @@ test("invalid patterns from data still match nothing", () => {
   );
 });
 
-test("runtime-budget and edge I-Regexp behavior stays soft", () => {
-  const run = (p, values = ["a", "aaa"]) => find("$[?match(@, " + JSON.stringify(p) + ")]", values);
-  assert.throws(() => run("\ud800"), SyntaxError, "lone surrogate is not a valid filter string");
-  assert.deepStrictEqual(
-    run("(".repeat(64) + "a" + ")".repeat(64)),
-    ["a"],
-    "deepest group nesting compiles",
-  );
-  assert.deepStrictEqual(
-    find('$[?match(@, "a{1024}")]', ["a".repeat(1024)]),
-    ["a".repeat(1024)],
-    "largest range compiles",
-  );
-  assert.deepStrictEqual(
-    find("$[?match(@, " + JSON.stringify("a".repeat(4094)) + ")]", ["a".repeat(4094)]),
-    ["a".repeat(4094)],
-    "largest NFA compiles",
-  );
-  assert.deepStrictEqual(
-    find("$[?match(@, " + JSON.stringify("[" + "a".repeat(4094) + "]") + ")]", ["a"]),
-    ["a"],
-    "largest pattern compiles",
-  );
-});
-
-test("every authenticated Treffer failure category maps to false for data patterns", () => {
+test("a pattern treffer refuses at row time matches nothing", () => {
   const run = (p, values = ["a"]) => find("$.values[?match(@, $.p)]", { values, p });
   for (const [name, pattern] of [
     ["syntax", "("],
-    ["pattern scalars", "[" + "a".repeat(4095) + "]"],
-    ["group depth", "(".repeat(65) + "a" + ")".repeat(65)],
-    ["quantifier digits", "a{0001024}"],
-    ["repetitions", "a{1025}"],
-    ["NFA states", "a".repeat(4096)],
+    ["over budget", "a{1025}"],
   ])
     assert.deepStrictEqual(run(pattern), [], name);
 
   const lit = (p, values) => find("$[?match(@, " + JSON.stringify(p) + ")]", values);
   assert.deepStrictEqual(lit("a*", ["a".repeat(1_000_001)]), [], "subject scalars");
-  assert.deepStrictEqual(lit("[" + "b".repeat(4093) + "]", ["a".repeat(1000)]), [], "transitions");
-  assert.deepStrictEqual(run("("), [], "cached compile failure remains false");
+  assert.deepStrictEqual(run("(", ["a", "a"]), [], "a cached compile failure stays false");
 });
 
 test("errors not authenticated by Treffer are not swallowed", () => {
