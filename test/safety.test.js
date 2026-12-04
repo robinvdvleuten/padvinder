@@ -29,6 +29,11 @@ test("blocked keys inside filters match nothing", () => {
     [],
     "comparison never reaches the prototype",
   );
+  assert.deepStrictEqual(
+    find("$.list[?length(@) == 0]", { list: [JSON.parse('{"__proto__": 1, "constructor": 2}')] }),
+    [JSON.parse('{"__proto__": 1, "constructor": 2}')],
+    "length() does not count blocked members",
+  );
 });
 
 test("inherited properties never match", () => {
