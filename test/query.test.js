@@ -434,6 +434,22 @@ test("custom functions in filters", () => {
     find("$.store.book[?(cheap(@))].title", data, { cheap: (b) => b.price < 9 }),
     ["Sayings of the Century", "Moby Dick"],
   );
+  const funcs = { upper: (s) => s.toUpperCase(), price: (b) => b.price };
+  assert.deepStrictEqual(
+    find("$.store.book[?length(upper(@.title)) == 9].title", data, funcs),
+    ["Moby Dick"],
+    "a registered function is a value argument to a built-in",
+  );
+  assert.deepStrictEqual(
+    find("$.store.book[?price(@) == 8.99].title", data, funcs),
+    ["Moby Dick"],
+    "and a comparison operand",
+  );
+  assert.deepStrictEqual(
+    find('$[?upper(upper(@)) == "A"]', ["a", "b"], funcs),
+    ["a"],
+    "and an argument to another registered function",
+  );
 });
 
 test("compile once, run many", () => {
