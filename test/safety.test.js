@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { find, isDiagnostic } from "../lib/index.js";
+import { find, isDiagnostic, query } from "../lib/index.js";
 
 const notOk = (value, message) => assert.ok(!value, message);
 
@@ -107,15 +107,17 @@ test("cyclic equality comparisons terminate with a typed diagnostic", () => {
     b = { v: 1 };
   a.self = a;
   b.self = b;
+  const run = query("$.r[?@.a == @.b]");
   let caught;
   try {
-    find("$.r[?@.a == @.b]", { r: [{ a, b }] });
+    run({ r: [{ a, b }] });
   } catch (e) {
     caught = e;
   }
   assert.ok(caught instanceof RangeError, "a RangeError, not a hang");
   assert.strictEqual(caught.code, "PADVINDER_MAX_COMPARISONS");
   assert.ok(isDiagnostic(caught), "authenticated as a padvinder diagnostic");
+  assert.ok(run.isDiagnostic(caught), "and by the runner that threw it");
 });
 
 test("queries never modify the data", () => {

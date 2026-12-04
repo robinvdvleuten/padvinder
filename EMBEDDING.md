@@ -74,7 +74,7 @@ properties do not pass, and a diagnostic from another installed copy returns
 runtime diagnostics from every runner in that instance.
 
 Each compiled runner also carries its own `isDiagnostic(error)`, `true` only for
-runtime traversal-budget errors created by _that_ runner. Another runner from the
+runtime budget errors (traversal and comparison) created by _that_ runner. Another runner from the
 same module instance does not authenticate the error. An embedder holding many
 compiled queries asks the one that just ran, so a budget error that leaked from
 an unrelated query is not attributed to this one. Repeated calls to one runner
