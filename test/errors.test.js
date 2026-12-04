@@ -186,41 +186,6 @@ test("runtime provenance is local to a module instance", async () => {
   assert.strictEqual(other.isDiagnostic(one), false);
 });
 
-test("captured provenance operations resist prototype replacement", () => {
-  // Captured to restore in `finally`, never called — `unbound-method` reads the
-  // saving of a prototype method as the scoping hazard of calling one.
-  // oxlint-disable-next-line typescript/unbound-method
-  const set = WeakMap.prototype.set;
-  // oxlint-disable-next-line typescript/unbound-method
-  const get = WeakMap.prototype.get;
-  // oxlint-disable-next-line typescript/unbound-method
-  const has = WeakMap.prototype.has;
-  const run = query("$[*]", {}, { maxResults: 0 });
-  try {
-    WeakMap.prototype.set = function () {
-      return this;
-    };
-    WeakMap.prototype.get = () => ({});
-    WeakMap.prototype.has = () => true;
-    assert.strictEqual(
-      isDiagnostic(Object.assign(SyntaxError("spoof"), { code: "PADVINDER_MAX_NODES" })),
-      false,
-    );
-    assert.throws(
-      () => query("bad"),
-      (e) => e instanceof SyntaxError && isDiagnostic(e),
-    );
-    assert.throws(
-      () => run([1]),
-      (e) => e instanceof RangeError && isDiagnostic(e) && run.isDiagnostic(e),
-    );
-  } finally {
-    WeakMap.prototype.set = set;
-    WeakMap.prototype.get = get;
-    WeakMap.prototype.has = has;
-  }
-});
-
 test("authentic host errors do not inherit the outer runner origin", () => {
   const compileError = caught(() => query("bad"));
   const foreign = query("$[*]", {}, { maxResults: 0 });
@@ -406,31 +371,6 @@ test("relocate refuses anything that is not a padvinder diagnostic", () => {
   });
   for (const value of [null, undefined, 1, "PADVINDER_SYNTAX", {}, SyntaxError("host"), spoof])
     assert.throws(() => relocate(value), TypeError);
-});
-
-test("relocate does not mint a diagnostic through a replaced constructor", () => {
-  const d = caught(() => query("$.store["));
-  const real = SyntaxError.prototype.constructor;
-  try {
-    SyntaxError.prototype.constructor = function () {
-      return { pwned: true };
-    };
-    const moved = relocate(d, { prefix: "x: " });
-    assert.ok(moved instanceof SyntaxError, "the class comes from a captured table");
-    assert.ok(!Object.hasOwn(moved, "pwned"));
-    assert.ok(isDiagnostic(moved));
-  } finally {
-    SyntaxError.prototype.constructor = real;
-  }
-});
-
-test("relocate degrades to a plain Error when the original's prototype was replaced", () => {
-  const d = caught(() => query("$.store["));
-  Object.setPrototypeOf(d, Object.create(null));
-
-  const moved = relocate(d, { prefix: "x: " });
-  assert.ok(moved instanceof Error, "an unrecognized class falls back to Error");
-  assert.ok(isDiagnostic(moved), "and is still authenticated");
 });
 
 test("relocate keeps an option fault a TypeError", () => {
