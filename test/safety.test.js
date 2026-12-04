@@ -140,7 +140,6 @@ test("source contains no string-to-code constructs", () => {
 test("I-Regexp matching has bounded worst-case work", () => {
   const n = 30_000;
   const text = "a".repeat(n) + "!";
-  const t0 = Date.now();
 
   // Data-sourced: a literal catastrophic pattern is now a loud compile fault
   // (query.test.js pins that); the bounded-work property under test is the
@@ -187,6 +186,38 @@ test("I-Regexp matching has bounded worst-case work", () => {
     [],
     "oversized dynamic pattern is not retained",
   );
+});
 
-  assert.ok(Date.now() - t0 < 1500, "completes within the work budget");
+// CPU time, not wall clock, so other processes on the machine do not count.
+// Interleaved so GC and tiering hit both sizes alike; the minimum drops the
+// noise that is left, which only ever adds time.
+const doubling = (run, n) => {
+  const best = [Infinity, Infinity];
+  for (let i = 0; i < 14; i++) {
+    const t0 = process.cpuUsage();
+    run(n << (i & 1));
+    const { user, system } = process.cpuUsage(t0);
+    best[i & 1] = Math.min(best[i & 1], user + system);
+  }
+  return best[1] / best[0];
+};
+
+test("I-Regexp work grows linearly with the subject", () => {
+  // 2n stays below treffer's transition budget, so the work is the matcher's.
+  const n = 15_000;
+  const nested = query("$.texts[?search(@, $.p)]");
+  const cycle = query('$[?match(@, "(a*)*")]');
+  const alternation = query('$[?search(@, "(a|aa)+$")]');
+  for (const [name, run] of Object.entries({
+    "nested repetition": (m) => nested({ texts: ["a".repeat(m) + "!"], p: "(a+)+$" }),
+    "nullable cycle": (m) => cycle(["a".repeat(m)]),
+    "ambiguous alternation": (m) => alternation(["a".repeat(m) + "!"]),
+  })) {
+    const ratio = doubling(run, n);
+    // Linear work doubles; quadratic would quadruple.
+    assert.ok(
+      ratio < 3,
+      `${name}: doubling the subject multiplied the work by ${ratio.toFixed(2)}`,
+    );
+  }
 });
