@@ -99,8 +99,6 @@ const noBudgetFields = (e) =>
 const bareDiagnostic = (Type) => (e) => e instanceof Type && isDiagnostic(e) && noBudgetFields(e);
 
 test("padvinder-created errors are authenticated", () => {
-  // Option faults are about the call, not about a place in the query, so they
-  // carry no code and no span; a syntax fault carries both.
   for (const [run, Type] of [
     [() => query("$", {}, 1), TypeError],
     [() => query("$", {}, { maxDepth: -1 }), RangeError],
@@ -269,8 +267,6 @@ test("caller errors pass through unchanged", () => {
     assert.throws(run, (e) => e === host && !isDiagnostic(e));
 });
 
-// `code` is the category the fault is expected to land in, so every span
-// assertion below doubles as the pin on which category that is.
 const span = (path, code = "PADVINDER_SYNTAX") => {
   const e = caught(() => query(path));
   assert.ok(e instanceof SyntaxError);
@@ -306,9 +302,6 @@ test("compile errors carry a code and a span in query coordinates", () => {
 const offender = (path, code) => path.slice(...span(path, code));
 
 test("spans stay in query coordinates however deep the fault is", () => {
-  // The relative path inside a filter is parsed by the same path parser as the
-  // query itself, on filter-local text; its faults still come back in query
-  // coordinates.
   const sel = "PADVINDER_BAD_SELECTOR";
   assert.strictEqual(offender("$.a[?(@.b[!!])]", sel), "!!", "a bad selector inside a filter");
   assert.strictEqual(offender("$.a[?(@.-)]"), "-", "a bad path character inside a filter");
@@ -317,13 +310,11 @@ test("spans stay in query coordinates however deep the fault is", () => {
     "\\q",
     "a bad escape inside a filter literal",
   );
-  // A nested filter is at an offset within the filter that contains it.
   assert.strictEqual(
     offender("$.a[?(@.b[?(nope(@))])]", "PADVINDER_UNKNOWN_FUNCTION"),
     "nope",
     "a fault in a nested filter",
   );
-  // Parsing trims, but the caller's string is what the offsets index into.
   assert.strictEqual(
     offender("   $.store[", "PADVINDER_UNCLOSED_BRACKET"),
     "[",
@@ -410,17 +401,12 @@ test("one string-literal code covers conditions the message tells apart", () => 
     ["$['a\ud800b']", "Unpaired high surrogate"],
     ["$['a\udc00b']", "Lone low surrogate"],
     ['$["a\u0001b"]', "Unescaped control character"],
-    // The scanner closes the literal at the first unescaped quote, so reaching
-    // this needs a spec that re-opens one: `"a" "b"` matches the quoted-name
-    // regex, and the reader then meets a delimiter it did not put there.
     ['$["a" "b"]', 'Unescaped " in string literal'],
   ];
   for (const [path, expected] of cases) assert.strictEqual(message(path), expected, path);
 });
 
 test("relocate names this package when it refuses, not its dependency", () => {
-  // The message is documented here, and the guard has to stay here to keep it:
-  // waarmerk refuses in its own name, which is a package the caller never chose.
   assert.throws(
     () => relocate(SyntaxError("from somewhere else")),
     (e) => e instanceof TypeError && e.message === "Not a diagnostic from padvinder",

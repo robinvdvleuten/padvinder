@@ -607,7 +607,6 @@ test("recursive descent is stack-safe on deep chains", () => {
     leaf = { value: "deep" };
   let node = root;
   for (let j = 0; j < 20_000; j++) node = node.next = j === 19_999 ? leaf : {};
-  // Opting out of the default depth budget is exactly what this pin needs:
-  // the descent itself must be iterative, not saved by the budget.
+  // Unbounded depth, so the iterative descent is what is pinned, not the budget.
   assert.deepStrictEqual(find("$..value", root, {}, { maxDepth: Infinity }), ["deep"]);
 });

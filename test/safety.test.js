@@ -58,9 +58,6 @@ test("getters cannot expose inherited properties during traversal", () => {
 });
 
 test("inherited array indexes never match", () => {
-  // A real array (Array.isArray stays true) with a hole at index 0 whose value
-  // would resolve through a custom prototype — the index, wildcard, descendant,
-  // and slice paths must all read own elements only.
   const proto = Object.create(Array.prototype);
   proto[0] = "inherited";
   const arr = [];
@@ -141,9 +138,7 @@ test("I-Regexp matching has bounded worst-case work", () => {
   const n = 30_000;
   const text = "a".repeat(n) + "!";
 
-  // Data-sourced: a literal catastrophic pattern is now a loud compile fault
-  // (query.test.js pins that); the bounded-work property under test is the
-  // soft row-time path.
+  // Data-sourced, because a literal over-budget pattern fails the compile.
   assert.deepStrictEqual(
     find("$.texts[?search(@, $.p)]", { texts: [text], p: "(a+)+$" }),
     [],
@@ -184,7 +179,7 @@ test("I-Regexp matching has bounded worst-case work", () => {
       values: Array(5000).fill("a"),
     }),
     [],
-    "oversized dynamic pattern is not retained",
+    "an oversized dynamic pattern matches nothing",
   );
 });
 
