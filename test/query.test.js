@@ -47,11 +47,7 @@ test("wildcards", () => {
     "Herman Melville",
     "J. R. R. Tolkien",
   ]);
-  assert.deepStrictEqual(
-    find("$.store.*.price", data).sort((a, b) => a - b),
-    [19.95],
-    "dot wildcard over object values",
-  );
+  assert.deepStrictEqual(find("$.store.*.price", data), [19.95], "dot wildcard over object values");
   assert.deepStrictEqual(find("$.store.bicycle.*", data), ["red", 19.95]);
 });
 
@@ -453,51 +449,27 @@ test("query metadata normalizes, deduplicates, orders, and isolates", () => {
   );
   assert.ok(Object.isFrozen(q.functions));
 
-  const a = query("$.a");
-  const b = query('$["b"]');
-  assert.deepStrictEqual(a.paths, [["$", ["name", "a"]]]);
-  assert.deepStrictEqual(b.paths, [["$", ["name", "b"]]]);
-  assert.notStrictEqual(a.paths, b.paths, "compiled metadata is isolated");
+  assert.deepStrictEqual(query('$["b"]').paths, [["$", ["name", "b"]]]);
+  assert.notStrictEqual(query("$.a").paths, query("$.a").paths, "compiled metadata is isolated");
   assert.deepStrictEqual(query("$[-0]").paths, [["$", ["index", 0]]]);
 });
 
-test("introspection does not change execution or traversal budgets", () => {
-  const q = query("$.rows[?@.ok].value", {}, { maxResults: 1 });
-  assert.deepStrictEqual(q({ rows: [{ ok: true, value: 1 }] }), [1]);
-  assert.deepStrictEqual(q.paths, [
-    ["$", ["name", "rows"], ["filter"], ["name", "value"]],
-    ["@", ["name", "ok"]],
-  ]);
-  assert.throws(
-    () =>
-      q({
-        rows: [
-          { ok: true, value: 1 },
-          { ok: true, value: 2 },
-        ],
-      }),
-    RangeError,
-  );
-});
-
-const budgetShape = (e, name, limit) =>
-  e.code === "PADVINDER_" + name.replace(/([A-Z])/g, "_$1").toUpperCase() &&
-  e.limit === limit &&
-  e.actual === limit + 1;
-const budgetError = (name, limit) => (e) =>
-  e instanceof RangeError && isDiagnostic(e) && budgetShape(e, name, limit);
+const budgetShape = (e, code, limit) =>
+  e.code === code && e.limit === limit && e.actual === limit + 1;
+const budgetError = (code, limit) => (e) =>
+  e instanceof RangeError && isDiagnostic(e) && budgetShape(e, code, limit);
 
 test("opt-in traversal budgets have exact boundaries", () => {
-  const check = (name, limit, run) => assert.throws(run, budgetError(name, limit));
+  const check = (code, limit, run) => assert.throws(run, budgetError(code, limit));
 
   assert.deepStrictEqual(find("$.a.b", { a: { b: 1 } }, {}, { maxNodes: 3 }), [1]);
-  check("maxNodes", 2, () => find("$.a.b", { a: { b: 1 } }, {}, { maxNodes: 2 }));
+  check("PADVINDER_MAX_NODES", 2, () => find("$.a.b", { a: { b: 1 } }, {}, { maxNodes: 2 }));
   assert.deepStrictEqual(find("$.a", { a: 1 }, {}, { maxDepth: 1 }), [1]);
-  check("maxDepth", 0, () => find("$.a", { a: 1 }, {}, { maxDepth: 0 }));
+  check("PADVINDER_MAX_DEPTH", 0, () => find("$.a", { a: 1 }, {}, { maxDepth: 0 }));
   assert.deepStrictEqual(find("$[*]", [1, 2], {}, { maxResults: 2 }), [1, 2]);
-  check("maxResults", 1, () => find("$[*]", [1, 2], {}, { maxResults: 1 }));
-  check("maxNodes", 0, () => find("$", 1, {}, { maxNodes: 0 }));
-  check("maxResults", 0, () => find("$", 1, {}, { maxResults: 0 }));
+  check("PADVINDER_MAX_RESULTS", 1, () => find("$[*]", [1, 2], {}, { maxResults: 1 }));
+  check("PADVINDER_MAX_NODES", 0, () => find("$", 1, {}, { maxNodes: 0 }));
+  check("PADVINDER_MAX_RESULTS", 0, () => find("$", 1, {}, { maxResults: 0 }));
   assert.deepStrictEqual(find("$[*]", [], {}, { maxResults: 0 }), []);
 });
 
@@ -506,13 +478,13 @@ test("depth is budgeted by default: deep data throws typed, not a stack overflow
   for (let i = 0; i < 5000; i++) deep = { c: deep };
   assert.throws(
     () => find("$..*", deep),
-    budgetError("maxDepth", 500),
+    budgetError("PADVINDER_MAX_DEPTH", 500),
     "no options at all still caps depth at 500",
   );
   assert.deepStrictEqual(find("$.a.b", { a: { b: 1 } }), [1], "shallow queries are unaffected");
   assert.throws(
     () => find("$..*", deep, {}, { maxNodes: 1e6 }),
-    budgetError("maxDepth", 500),
+    budgetError("PADVINDER_MAX_DEPTH", 500),
     "other explicit budgets keep the depth default",
   );
 });

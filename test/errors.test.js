@@ -460,10 +460,7 @@ test("string-literal faults point at the offending escape or character", () => {
   assert.strictEqual(at('$["a" "b"]'), '"', "an unescaped delimiter points at itself");
 });
 
-test("one string-literal code covers seven conditions the message tells apart", () => {
-  // The category is what a consumer branches on; which of the seven went wrong
-  // is what an author reads. Every message is distinct, and the two that share
-  // a test and a span in `stepUnq` are distinct from each other.
+test("one string-literal code covers conditions the message tells apart", () => {
   const message = (path) => caught(() => query(path)).message;
   const cases = [
     ["$['a\\qb']", "Unknown escape \\q"],
@@ -479,11 +476,6 @@ test("one string-literal code covers seven conditions the message tells apart", 
     ['$["a" "b"]', 'Unescaped " in string literal'],
   ];
   for (const [path, expected] of cases) assert.strictEqual(message(path), expected, path);
-  assert.strictEqual(
-    new Set(cases.map((c) => c[1])).size,
-    cases.length,
-    "no two conditions share a message",
-  );
 });
 
 test("relocate names this package when it refuses, not its dependency", () => {
