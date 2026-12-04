@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import test from "node:test";
 import { isDiagnostic as isPattern } from "treffer";
 import { find, isDiagnostic, query } from "../lib/index.js";
@@ -322,31 +323,41 @@ test("a pattern treffer refuses at row time matches nothing", () => {
   assert.deepStrictEqual(run("(", ["a", "a"]), [], "a cached compile failure stays false");
 });
 
-test("errors not authenticated by Treffer are not swallowed", () => {
-  const run = query('$[?match(@, "a")]');
-  // Captured to restore in `finally`, never called — `unbound-method` reads the
-  // saving of a prototype method as the scoping hazard of calling one.
-  // oxlint-disable-next-line typescript/unbound-method
-  const charCodeAt = String.prototype.charCodeAt;
-  const spoof = Object.assign(Error("host failed"), { code: "TREFFER_SYNTAX" });
+// A treffer whose every error is a host error, so padvinder must rethrow them.
+const HOST_TREFFER =
+  "data:text/javascript," +
+  encodeURIComponent(`
+    export const fault = Object.assign(Error("host failed"), { code: "TREFFER_SYNTAX" });
+    const raise = () => { throw fault; };
+    export const isDiagnostic = () => false;
+    export const relocate = (e) => e;
+    export const compile = (p) => (p === "zq" ? raise() : { match: raise, search: raise });
+  `);
+
+test("errors not authenticated by Treffer are not swallowed", async () => {
+  const hooks = registerHooks({
+    resolve: (specifier, context, next) =>
+      specifier === "treffer" && context.parentURL?.endsWith("?instance=host-treffer")
+        ? { url: HOST_TREFFER, shortCircuit: true }
+        : next(specifier, context),
+  });
   try {
-    String.prototype.charCodeAt = function (...args) {
-      // Targeted: only the treffer-compiled pattern trips, so padvinder's own
-      // parsing (which also reads char codes) is not the frame that throws.
-      if (this == "a" || this == "zq") throw spoof;
-      return charCodeAt.apply(this, args);
-    };
+    const { query } = await import("../lib/index.js?instance=host-treffer");
+    const { fault } = await import(HOST_TREFFER);
+    const isFault = (e) => e === fault;
     assert.throws(
-      () => run(["a"]),
-      (e) => e === spoof,
+      () => query('$[?match(@, "a")]')(["a"]),
+      isFault,
+      "a literal pattern at row time",
     );
+    assert.throws(() => query('$[?match(@, "zq")]'), isFault, "the compile-time literal check");
     assert.throws(
-      () => query('$[?match(@, "zq")]'),
-      (e) => e === spoof,
-      "the compile-time literal check rethrows unauthenticated errors too",
+      () => query("$.v[?match(@, $.p)]")({ v: ["a"], p: "zq" }),
+      isFault,
+      "a data-supplied pattern",
     );
   } finally {
-    String.prototype.charCodeAt = charCodeAt;
+    hooks.deregister();
   }
 });
 
