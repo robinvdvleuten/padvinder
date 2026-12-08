@@ -2,11 +2,6 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "overrides": [
     {
-      // Type checks declare values only for tsc to check; nothing reads them.
-      "files": ["test/*.check.ts"],
-      "rules": { "no-unused-vars": "off" }
-    },
-    {
       // These harnesses throw from `finally` on purpose: a pollution or
       // mutation finding must outrank an in-flight expected error.
       "files": ["fuzz/**"],

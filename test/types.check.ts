@@ -11,29 +11,29 @@ import {
 
 const run: QueryRunner = query("$.rows[*]");
 const paths: readonly QueryPath[] = run.paths;
-const anchor: "$" | "@" = paths[0][0];
+paths[0][0] satisfies "$" | "@";
 const step = paths[0][1];
 
 if (step?.[0] === "name") {
-  const name: string = step[1];
+  step[1] satisfies string;
 }
 
-const results: any[] = run({});
-const functions: readonly string[] = run.functions;
-const singular: boolean = run.singular;
+run({}) satisfies any[];
+run.functions satisfies readonly string[];
+run.singular satisfies boolean;
 
 const failure: unknown = null;
 if (isDiagnostic(failure)) {
-  const diagnostic: PadvinderDiagnostic = failure;
+  failure satisfies PadvinderDiagnostic;
   // Widened by design: a pattern literal rejected at compile time carries
   // Treffer's code, because Treffer is what decided the pattern was wrong.
-  const code: PadvinderErrorCode | TrefferErrorCode | undefined = failure.code;
-  const moved: PadvinderDiagnostic = relocate(failure, { prefix: "data: ", offset: 1 });
-  const replaced: PadvinderDiagnostic = relocate(failure, { span: [16, 24] });
+  failure.code satisfies PadvinderErrorCode | TrefferErrorCode | undefined;
+  relocate(failure, { prefix: "data: ", offset: 1 }) satisfies PadvinderDiagnostic;
+  relocate(failure, { span: [16, 24] }) satisfies PadvinderDiagnostic;
 }
 if (run.isDiagnostic(failure)) {
-  const diagnostic: PadvinderDiagnostic = failure;
-  const code: PadvinderErrorCode | TrefferErrorCode | undefined = failure.code;
+  failure satisfies PadvinderDiagnostic;
+  failure.code satisfies PadvinderErrorCode | TrefferErrorCode | undefined;
 }
 
 // @ts-expect-error metadata arrays are readonly
